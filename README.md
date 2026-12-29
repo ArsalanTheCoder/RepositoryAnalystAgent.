@@ -1,36 +1,44 @@
-# 🧭 RepoPilot AI — GitHub Repository Analyst Agent
+<div align="center">
 
-<p align="center">
-  <b>Turn any public GitHub repository into an understandable technical walkthrough.</b><br/>
-  One CrewAI agent · Three real tools · Gemini-powered explanations
-</p>
+# 🧭 RepoPilot AI
+### GitHub Repository Analyst Agent
 
-<p align="center">
-  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white" />
-  <img alt="Streamlit" src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white" />
-  <img alt="CrewAI" src="https://img.shields.io/badge/Agents-CrewAI-20232A" />
-  <img alt="Gemini" src="https://img.shields.io/badge/LLM-Google%20Gemini-4285F4?logo=google&logoColor=white" />
-  <img alt="GitHub REST API" src="https://img.shields.io/badge/Data-GitHub%20REST%20API-181717?logo=github&logoColor=white" />
-</p>
+**Turn any public GitHub repository into an understandable technical walkthrough.**
+
+One CrewAI agent · Three real tools · Gemini-powered explanations
+
+[🚀 **Live Demo**](https://repositoryanalystagent.streamlit.app/) · [📖 GitHub REST API Docs](https://docs.github.com/en/rest) · [✨ Get Gemini API Key](https://aistudio.google.com/apikey)
+
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white)
+![CrewAI](https://img.shields.io/badge/Agents-CrewAI-20232A)
+![Google Gemini](https://img.shields.io/badge/LLM-Google%20Gemini-4285F4?logo=google&logoColor=white)
+![GitHub REST API](https://img.shields.io/badge/Data-GitHub%20REST%20API-181717?logo=github&logoColor=white)
+
+</div>
+
+---
 
 ## 🚀 Overview
 
-**RepoPilot AI** is a single-agent GitHub repository analyst. Paste a public repository URL and ask questions in natural language. The agent uses Gemini for reasoning and CrewAI to select from three repository tools that retrieve factual data from GitHub's REST API.
+**RepoPilot AI** is a single-agent GitHub repository analyst. Paste a public repository URL and ask questions in natural language. The agent uses **Google Gemini** for reasoning and **CrewAI** to select from three tools that retrieve factual information from the **GitHub REST API**.
 
-Instead of manually browsing repository pages, a learner can get a guided overview of repository metadata, programming-language statistics, and README documentation in one place.
+Instead of manually browsing multiple repository pages, developers and learners can explore repository metadata, programming-language statistics, and README documentation in one place, then ask follow-up questions in a conversational interface.
+
+> **Try it now:** [repositoryanalystagent.streamlit.app](https://repositoryanalystagent.streamlit.app/)
 
 ## ✨ Features
 
-- **Repository overview:** name, owner, description, stars, forks, open issues, default branch, dates, license, and topics.
-- **Language analysis:** retrieve GitHub language byte counts and visualize the language distribution.
-- **README reader:** fetch and decode README content to help explain the project's purpose, setup, and documented features.
-- **AI technical explanation:** ask Gemini-powered questions through one CrewAI agent.
-- **Conversational follow-ups:** Streamlit session state keeps the current conversation context; New Chat clears it.
-- **Agent Activity panel:** displays actual tool start, success, and error events emitted by the tool implementations.
-- **Interactive dashboard:** repository metrics, language chart, metadata, and a safe README preview.
-- **Optional GitHub token:** public repositories work without authentication; an optional token can help with rate limits.
+- **Repository overview:** Name, owner, description, stars, forks, open issues, default branch, dates, license, and topics.
+- **Language analysis:** Retrieve GitHub language byte counts and visualize the language distribution.
+- **README reader:** Fetch and decode README content to explain the project's purpose, setup, and documented features.
+- **AI technical explanations:** Ask Gemini-powered questions through one CrewAI agent.
+- **Conversational follow-ups:** Streamlit session state keeps the current conversation context; **New Chat** clears it.
+- **Agent Activity panel:** Displays actual tool start, success, and error events emitted by the tool implementations.
+- **Interactive dashboard:** Repository metrics, language chart, metadata, and a safe README preview.
+- **Optional GitHub token:** Public repositories work without authentication; an optional token can help with API rate limits.
 
-## 🧠 Architecture
+## 🧠 How It Works
 
 ```mermaid
 flowchart TD
@@ -43,22 +51,22 @@ flowchart TD
     T1 --> GH[GitHub REST API]
     T2 --> GH
     T3 --> GH
-    GH --> R[Verified API Results]
+    GH --> R[Repository API Results]
     R --> A
     A --> OUT[Repository Analysis and Follow-up Answers]
     OUT --> UI
 ```
 
-### Agent and tools
+### Agent and Tools
 
 | Component | Responsibility | GitHub endpoint |
 |---|---|---|
-| `RepositoryAnalystAgent` | Understand the user's request, choose tools, and explain results | — |
+| `RepositoryAnalystAgent` | Understand the user's request, select tools, and explain retrieved results | — |
 | Repository Info Tool | Retrieve repository metadata and activity indicators | `GET /repos/{owner}/{repo}` |
 | Language Analyzer Tool | Retrieve language byte counts | `GET /repos/{owner}/{repo}/languages` |
 | README Reader Tool | Fetch and Base64-decode README content | `GET /repos/{owner}/{repo}/readme` |
 
-**Important scope note:** RepoPilot retrieves repository metadata, language statistics, and README content. It does not clone the repository or inspect every source file. Explanations about implementation details are limited to the evidence available from those sources.
+**Scope note:** RepoPilot retrieves repository metadata, language statistics, and README content. It does not clone the repository or inspect every source file. Explanations about implementation details are limited to the evidence available from these sources.
 
 ## 🧰 Technology Stack
 
@@ -70,15 +78,24 @@ flowchart TD
 | Google Gemini | Language understanding and response generation |
 | GitHub REST API | Public repository metadata, languages, and README |
 | Requests | HTTP requests to GitHub |
-| Pandas | Language statistics table and chart data |
+| Pandas | Language statistics and chart data |
+
+## 🖥️ Application Walkthrough
+
+1. Open the [live application](https://repositoryanalystagent.streamlit.app/).
+2. Add a Gemini API key in the sidebar and validate the connection.
+3. Paste a public GitHub repository URL.
+4. Select **Analyze Repository**.
+5. Explore the repository dashboard, language distribution, and README preview.
+6. Ask follow-up questions and inspect **Agent Activity** to see actual tool execution events.
 
 ## 📁 Project Structure
 
 ```text
 RepoPilot_AI/
-├── app.py              # Streamlit UI, API validation, dashboard, chat
-├── agent.py            # RepositoryAnalystAgent and CrewAI task execution
-├── tools.py            # Three CrewAI tools and real execution events
+├── app.py              # Streamlit UI, API validation, dashboard, and chat
+├── agent.py            # RepositoryAnalystAgent and CrewAI execution
+├── tools.py            # Three CrewAI tools and execution events
 ├── github_client.py    # GitHub URL parsing and REST API client
 ├── requirements.txt    # Python dependencies
 └── README.md           # Project documentation
@@ -86,55 +103,57 @@ RepoPilot_AI/
 
 ## 🔑 API Configuration
 
-### Gemini API key — required
+### 1. Gemini API Key — Required
 
-1. Open [Google AI Studio](https://aistudio.google.com/apikey).
-2. Sign in and create an API key.
-3. Copy the key.
-4. Paste it into the **Gemini API Key** field in RepoPilot's sidebar.
+Gemini powers the agent's natural-language understanding and explanations.
+
+1. Open [Google AI Studio – API keys](https://aistudio.google.com/apikey).
+2. Sign in with your Google account.
+3. Create an API key.
+4. Copy the key and paste it into the **Gemini API Key** field in RepoPilot's sidebar.
 5. Select **Connect & Validate Gemini**.
 
 The app sends a small generation request to validate the key. The key is kept in Streamlit session state and is not written to the project files.
 
-### GitHub API — no key required for public repositories
+### 2. GitHub REST API — No Key Required for Public Repositories
 
-RepoPilot uses GitHub's public REST API. No GitHub token is needed for normal public repository analysis. GitHub documents a primary unauthenticated limit of 60 requests per hour; authenticated requests generally have a higher limit. The sidebar therefore includes an optional GitHub token field for users who choose to provide one.
+RepoPilot uses GitHub's public REST API. No GitHub token is needed for normal public-repository analysis. GitHub documents a primary unauthenticated limit of **60 requests per hour**; authenticated requests generally have a higher limit. The sidebar therefore includes an optional GitHub token field for users who choose to provide one.
 
 - [GitHub REST API documentation](https://docs.github.com/en/rest)
 - [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
 
-Only enter a token you control. Do not commit tokens or API keys to GitHub.
+Only enter a token you control. Never commit tokens or API keys to GitHub.
 
-## ▶️ Run and Deploy
+## ☁️ Deployment
 
-### Browser-based deployment (GitHub + Streamlit Community Cloud)
+### Deploy with GitHub and Streamlit Community Cloud
 
-1. Download and extract `RepoPilot_AI.zip`.
-2. Create a new repository on [GitHub](https://github.com/).
-3. Upload the six project files directly into the repository root (not just the ZIP file).
+1. Download and extract the project files.
+2. Create a repository on [GitHub](https://github.com/).
+3. Upload the six project files directly to the repository root (not just the ZIP archive).
 4. Open [Streamlit Community Cloud](https://share.streamlit.io/) and connect your GitHub account.
 5. Select the repository and `main` branch.
 6. Set the main file path to `app.py`.
 7. In Advanced settings, select **Python 3.12**.
-8. Deploy the app.
+8. Deploy the application.
 9. Enter and validate your Gemini API key in the app sidebar.
 10. Paste a public repository URL and select **Analyze Repository**.
 
 No MongoDB, `.env` file, or GitHub token is required for the default public-repository workflow.
 
-### Optional local development
+### Optional Local Development
 
-Python 3.12 is recommended. Install dependencies from `requirements.txt`, then run the Streamlit entry point `app.py`.
+Python 3.12 is recommended. Install the dependencies listed in `requirements.txt`, then run the Streamlit entry point `app.py`.
 
 ## 🧪 Suggested Demo Prompts
 
-Try these with public repositories:
+Try these prompts with public repositories:
 
-- `Analyze this repository and explain its purpose and main technologies.`
-- `What are the main programming languages and their approximate proportions?`
-- `Summarize the README and explain how a beginner would get started.`
-- `What do the stars, forks, and open issues tell us—and what do they not tell us?`
-- `Explain the repository overview in simple terms for a first-year computer science student.`
+- “Analyze this repository and explain its purpose and main technologies.”
+- “What are the main programming languages and their approximate proportions?”
+- “Summarize the README and explain how a beginner would get started.”
+- “What do the stars, forks, and open issues tell us—and what do they not tell us?”
+- “Explain this repository in simple terms for a first-year computer science student.”
 
 ## 🛡️ Reliability and Safety
 
@@ -149,13 +168,13 @@ Try these with public repositories:
 
 ## ⚠️ Limitations
 
-- The initial version analyzes **public repositories**. Private repository support is not a feature of this demo.
+- The initial version analyzes **public repositories**. Private-repository analysis is not part of this demo.
 - Language percentages are calculated from GitHub's reported byte counts; they are not a measure of code quality.
 - Stars and forks are popularity signals, not proof of software quality or security.
-- The README can be missing or too large for the standard response; in that case the app reports the limitation.
+- A README may be missing or too large for the standard response; the app reports the limitation in that case.
 - GitHub's unauthenticated API rate limit applies when no token is supplied.
-- Short-term conversation memory lasts only for the current Streamlit session. There is no persistent long-term memory in this version.
-- The application does not run, clone, or execute code from analyzed repositories.
+- Short-term conversation memory lasts only for the current Streamlit session. This version does not include persistent long-term memory.
+- The application does not clone, run, or execute code from analyzed repositories.
 
 ## 🎯 Learning Outcomes
 
@@ -169,4 +188,10 @@ RepoPilot demonstrates how a single AI agent can:
 
 ---
 
-<p align="center"><b>RepoPilot AI</b> · Explore repositories. Understand the engineering. Learn faster.</p>
+<div align="center">
+
+**RepoPilot AI** · Explore repositories. Understand the engineering. Learn faster.
+
+[🚀 Launch Live Demo](https://repositoryanalystagent.streamlit.app/)
+
+</div>
