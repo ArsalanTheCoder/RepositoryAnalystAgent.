@@ -1,0 +1,5 @@
+# Python 3.12 recommended
+streamlit>=1.40,<2.0
+crewai[google-genai]==1.15.56
+requests>=2.32,<3.0
+pandas>=2.2,<4.0
