@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import random
+import time
 from typing import Any
 
 import pandas as pd
@@ -52,6 +54,8 @@ def init_state() -> None:
         "gemini_key_fingerprint": None,
         "gemini_validated": False,
         "gemini_validation_message": "Not checked",
+        "gemini_active_model": None,
+        "gemini_model": "gemini/gemini-3.8-flash",
         "last_analysis_error": None,
     }
     for key, value in defaults.items():
@@ -66,26 +70,109 @@ def fingerprint(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest() if value else ""
 
 
-def validate_gemini_key(api_key: str, model: str) -> tuple[bool, str]:
-    """Make a real, small Gemini generation request to validate the key."""
+MODEL_OPTIONS = [
+    ("Gemini 3.8 Flash (recommended)", "gemini/gemini-3.8-flash"),
+    ("Gemini 3.5 Flash-Lite (lighter fallback)", "gemini/gemini-3.5-flash-lite"),
+    ("Gemini 3.6 Flash (alternate)", "gemini/gemini-3.6-flash"),
+]
+
+
+def _is_transient_gemini_error(exc: Exception) -> bool:
+    """Return True only for temporary service, rate-limit, or network errors."""
+    code = getattr(exc, "code", None)
+    if code in {408, 429, 500, 502, 503, 504}:
+        return True
+    message = str(exc).upper()
+    return any(
+        marker in message
+        for marker in (
+            "503", "UNAVAILABLE", "HIGH DEMAND", "SERVER ERROR",
+            "502", "504", "429", "RESOURCE_EXHAUSTED", "RATE LIMIT",
+            "408", "TIMEOUT",
+        )
+    )
+
+
+def _is_model_not_found_error(exc: Exception) -> bool:
+    message = str(exc).upper()
+    return getattr(exc, "code", None) == 404 or "404" in message or "NOT_FOUND" in message
+
+
+def _safe_gemini_error(exc: Exception, api_key: str) -> str:
+    message = str(exc).replace(api_key, "[REDACTED]")
+    return message[:280]
+
+
+def validate_gemini_key(api_key: str, preferred_model: str) -> tuple[bool, str, str | None]:
+    """Validate Gemini and automatically try alternate Flash models on temporary/model errors.
+
+    The Google SDK already performs its own transient retries. This adds a bounded
+    application-level retry and model fallback so a temporarily busy model does not
+    immediately block the classroom demo.
+    """
     if not api_key.strip():
-        return False, "Enter a Gemini API key first."
+        return False, "Enter a Gemini API key first.", None
+
     try:
         from google import genai
 
         client = genai.Client(api_key=api_key.strip())
-        model_id = model.split("/", 1)[-1]
-        response = client.models.generate_content(
-            model=model_id,
-            contents="Reply with the single word READY.",
-        )
-        if not getattr(response, "text", None):
-            return False, "Gemini responded, but no text was returned. Check model access."
-        return True, "Gemini API connected successfully."
     except Exception as exc:
-        # Avoid displaying request headers or credential-bearing strings.
-        message = str(exc).replace(api_key, "[REDACTED]")
-        return False, f"Gemini validation failed: {message[:360]}"
+        return False, f"Could not initialize the Gemini client: {_safe_gemini_error(exc, api_key)}", None
+
+    known_models = [model for _label, model in MODEL_OPTIONS]
+    candidates = [preferred_model] + [model for model in known_models if model != preferred_model]
+    # Keep the list unique and use CrewAI-style model names throughout the app.
+    candidates = list(dict.fromkeys(candidates))
+    failures: list[str] = []
+
+    for model_index, crewai_model in enumerate(candidates):
+        model_id = crewai_model.split("/", 1)[-1]
+        attempts = 2 if model_index == 0 else 1
+        for attempt in range(attempts):
+            try:
+                response = client.models.generate_content(
+                    model=model_id,
+                    contents="Reply with the single word READY.",
+                )
+                if not getattr(response, "text", None):
+                    failures.append(f"{model_id}: no text returned")
+                    break
+                if crewai_model == preferred_model:
+                    return True, f"Gemini connected successfully using {model_id}.", crewai_model
+                return (
+                    True,
+                    f"Preferred model was temporarily unavailable. Connected using fallback model {model_id}.",
+                    crewai_model,
+                )
+            except Exception as exc:
+                detail = _safe_gemini_error(exc, api_key)
+                failures.append(f"{model_id}: {detail}")
+                if _is_transient_gemini_error(exc) and attempt + 1 < attempts:
+                    # Brief bounded retry. The GenAI SDK also retries transient failures.
+                    time.sleep(1.5 + random.uniform(0, 0.5))
+                    continue
+                if _is_transient_gemini_error(exc) or _is_model_not_found_error(exc):
+                    break
+                # Authentication, permission, and malformed-request errors are not fixed
+                # by trying another model, so return immediately.
+                return False, f"Gemini validation failed: {detail}", None
+
+    if failures and all(any(code in item.upper() for code in ("503", "UNAVAILABLE", "HIGH DEMAND")) for item in failures):
+        return (
+            False,
+            "Gemini is temporarily overloaded on the available Flash models. The app tried automatic retries and fallback models. Please wait a few minutes and validate again; this is a Google service-capacity issue, not a Streamlit setting.",
+            None,
+        )
+    summary = " | ".join(failures[:3])
+    return False, f"Gemini validation failed on the available models: {summary}", None
+
+
+def reset_gemini_validation() -> None:
+    st.session_state.gemini_validated = False
+    st.session_state.gemini_key_fingerprint = None
+    st.session_state.gemini_active_model = None
+    st.session_state.gemini_validation_message = "Model changed. Validate Gemini again."
 
 
 def clear_current_chat() -> None:
@@ -96,7 +183,7 @@ def clear_current_chat() -> None:
 
 def run_agent_turn(question: str) -> str:
     api_key = st.session_state.get("gemini_api_key_input", "")
-    model = st.session_state.get("gemini_model", DEFAULT_MODEL)
+    model = st.session_state.get("gemini_active_model") or st.session_state.get("gemini_model", DEFAULT_MODEL)
     validated_fingerprint = st.session_state.get("gemini_key_fingerprint")
     if not api_key or not st.session_state.get("gemini_validated") or fingerprint(api_key) != validated_fingerprint:
         raise RuntimeError("Connect and validate your Gemini API key in the sidebar before chatting.")
@@ -107,18 +194,45 @@ def run_agent_turn(question: str) -> str:
 
     events: list[dict] = []
     history = list(st.session_state.messages)
+    fallback_models = [
+        candidate for _label, candidate in MODEL_OPTIONS
+        if candidate != model
+    ]
+    candidates = [model] + fallback_models
+    last_error: Exception | None = None
+
     with st.spinner("RepoPilot is reasoning and using repository tools..."):
-        answer = run_repository_agent(
-            repo_url=repo_url,
-            question=question,
-            history=history,
-            gemini_api_key=api_key,
-            model=model,
-            github_token=st.session_state.get("github_token_input", "") or None,
-            event_sink=events.append,
-        )
+        for candidate in candidates:
+            try:
+                answer = run_repository_agent(
+                    repo_url=repo_url,
+                    question=question,
+                    history=history,
+                    gemini_api_key=api_key,
+                    model=candidate,
+                    github_token=st.session_state.get("github_token_input", "") or None,
+                    event_sink=events.append,
+                )
+                if candidate != model:
+                    st.session_state.gemini_active_model = candidate
+                    st.info(f"The preferred Gemini model was busy. This response used {candidate.split('/', 1)[-1]} instead.")
+                st.session_state.agent_events = events
+                return answer
+            except Exception as exc:
+                last_error = exc
+                if _is_transient_gemini_error(exc):
+                    continue
+                raise
+
     st.session_state.agent_events = events
-    return answer
+    if last_error and _is_transient_gemini_error(last_error):
+        raise RuntimeError(
+            "Gemini is temporarily overloaded. RepoPilot tried the configured Flash models, "
+            "but none was available. Please retry in a few minutes."
+        ) from last_error
+    if last_error:
+        raise last_error
+    raise RuntimeError("Gemini could not complete the request. Please try again.")
 
 
 # ----------------------------- Sidebar ------------------------------------
@@ -135,8 +249,15 @@ with st.sidebar:
         placeholder="Paste your Gemini API key",
         help="Used only in this Streamlit session. It is not written to project files.",
     )
-    st.session_state.setdefault("gemini_model", DEFAULT_MODEL)
-    st.caption(f"Model: `{DEFAULT_MODEL}`")
+    model_labels = {model: label for label, model in MODEL_OPTIONS}
+    st.selectbox(
+        "Gemini Flash model",
+        options=[model for _label, model in MODEL_OPTIONS],
+        format_func=lambda model: model_labels.get(model, model),
+        key="gemini_model",
+        on_change=reset_gemini_validation,
+        help="If the selected model is temporarily busy, RepoPilot automatically tries the other listed Flash models.",
+    )
     github_token = st.text_input(
         "GitHub token (optional)",
         type="password",
@@ -146,14 +267,21 @@ with st.sidebar:
     )
 
     if st.button("🔌 Connect & Validate Gemini", use_container_width=True, type="primary"):
-        with st.spinner("Validating Gemini connection..."):
-            valid, message = validate_gemini_key(gemini_key, st.session_state.get("gemini_model", DEFAULT_MODEL))
+        with st.spinner("Validating Gemini; temporary 503 errors will trigger retries and fallback models..."):
+            valid, message, working_model = validate_gemini_key(
+                gemini_key,
+                st.session_state.get("gemini_model", DEFAULT_MODEL),
+            )
         st.session_state.gemini_validated = valid
         st.session_state.gemini_key_fingerprint = fingerprint(gemini_key) if valid else None
         st.session_state.gemini_validation_message = message
+        st.session_state.gemini_active_model = working_model if valid else None
 
     if st.session_state.gemini_validated and fingerprint(gemini_key) == st.session_state.gemini_key_fingerprint:
-        st.success("Gemini connected")
+        active_model = st.session_state.get("gemini_active_model") or st.session_state.get("gemini_model")
+        st.success(f"Gemini connected · {active_model.split('/', 1)[-1] if active_model else 'model ready'}")
+        if st.session_state.gemini_validation_message:
+            st.caption(st.session_state.gemini_validation_message)
     elif st.session_state.gemini_validation_message != "Not checked":
         st.error(st.session_state.gemini_validation_message)
     else:
